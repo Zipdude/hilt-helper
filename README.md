@@ -18,12 +18,7 @@ The full route and reward claims require membership. [Plugin Hub listing](https:
 
 By default, suggested tasks come first in the order the planner recommends for your current milestone. The full checklist covers **655 achievements** with encounter portraits. Search, use **Hide completed**, or open **Filters** to narrow the list by activity, tier, type, or status.
 
-<details>
-<summary>Show checklist filters</summary>
-
 [![Checklist search and filters for activity, tier, achievement type, and task status](/docs/screenshots/checklist-filters.png)](/docs/screenshots/checklist-filters.png)
-
-</details>
 
 ## Reorder your tasks
 
@@ -39,12 +34,7 @@ Your character keeps its order across sessions and tiers, and progress backups i
 
 Check **Requirements & kit** before an attempt and **Walkthrough & sources** for the task rule and tips. **Show task on screen** pins the objective while you play. Verified completions advance the route and clear the completed task note.
 
-<details>
-<summary>Show a task walkthrough</summary>
-
 [![Scurrius Novice task with requirements, walkthrough, and upcoming tasks](/docs/screenshots/task-details.png)](/docs/screenshots/task-details.png)
-
-</details>
 
 ## Prepare for your tier
 
