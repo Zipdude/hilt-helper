@@ -74,7 +74,7 @@ import net.runelite.client.util.Filepath;
 import net.runelite.client.util.ImageUtil;
 
 @PluginDescriptor(name = "Hilt Helper", internalName = "ironman-hilt-guide",
-					description = "Plan Combat Achievements from Easy through Grandmaster using your live progress and tier preparation.",
+					description = "Combat Achievement planner. Uses your progress to suggest tasks from Easy to Grandmaster.",
 					tags = {"ironman", "combat", "achievements", "progression", "guide", "medium", "hard", "hilt",
 						"ca", "cas", "tracker", "planner", "pvm", "ghommal", "osrs", "route", "combat-achievements", "elite", "master"})
 public final class IronmanHiltPlugin extends Plugin implements GuidePanel.Actions

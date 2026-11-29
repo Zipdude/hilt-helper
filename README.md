@@ -1,6 +1,6 @@
 # Hilt Helper
 
-Plan your next Old School RuneScape Combat Achievements from **Easy through Grandmaster**. Hilt Helper uses your in-game progress, account type, and current preparation to build a route toward Ghommal’s hilts 1–6.
+Hilt Helper plans Old School RuneScape Combat Achievements from **Easy to Grandmaster**. It recommends what to do next based on your progress, account type, and preparation.
 
 ## Get started
 
@@ -11,6 +11,19 @@ Plan your next Old School RuneScape Combat Achievements from **Easy through Gran
 3. Follow **Next up**. Open the task for its requirements, walkthrough, and upcoming objectives.
 
 The full route and reward claims require membership. [Plugin Hub listing](https://runelite.net/plugin-hub/show/ironman-hilt-guide)
+
+## Browse the checklist
+
+Your suggested tasks come first, in the order the planner recommends for your current milestone. The full checklist covers **655 achievements** with encounter portraits. Search, use **Hide completed**, or open **Filters** to narrow the list by activity, tier, type, or status.
+
+[![Recommended checklist starting with Scurrius and followed by Wintertodt and Tempoross](/docs/screenshots/task-checklist.png)](/docs/screenshots/task-checklist.png)
+[![Checklist search and filters for activity, tier, achievement type, and task status](/docs/screenshots/checklist-filters.png)](/docs/screenshots/checklist-filters.png)
+
+## Open a task
+
+Check **Requirements & kit** before an attempt and **Walkthrough & sources** for the task rule and tips. **Show task on screen** pins the objective while you play. Verified completions advance the route and clear the completed task note.
+
+[![Scurrius Novice task with requirements, walkthrough, and upcoming tasks](/docs/screenshots/task-details.png)](/docs/screenshots/task-details.png)
 
 ## Prepare for your tier
 
@@ -23,12 +36,6 @@ Open **Preparation → Tier preparation** to see the unfinished route options fo
 - **Access & setup** includes activity unlocks, world changes, party requirements, and checks such as a grown Hespori patch.
 
 Open your personal bank when prompted. The guide uses observed inventory, equipment, bank supplies, and supported rune pouch contents. Ultimate Ironmen use carried supplies, and Group Ironman supplies count when held personally. Use **Confirmed available** after checking a requirement in game.
-
-## Browse the checklist
-
-The **Checklist** starts with your suggested tasks in route order, then shows the remaining achievements. All **655 tasks** have encounter portraits. Use search, **Hide completed**, or the Activity, Tier, Achievement type, and Task status filters to narrow the list.
-
-Task cards include **Requirements & kit** and **Walkthrough & sources**. Use **Show task on screen** to pin a compact objective while you play. Verified completions advance the route and clear the completed task note.
 
 ## Track milestones and rewards
 

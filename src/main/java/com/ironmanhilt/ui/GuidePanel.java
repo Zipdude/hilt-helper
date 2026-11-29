@@ -445,6 +445,17 @@ public final class GuidePanel extends PluginPanel
 			if (available && !focusedTasks.isEmpty())
 			{
 				int current = focusedTasks.get(focusedIndex);
+				if (shownState.automatic() && returnOrigin == TaskOrigin.CHECKLIST)
+				{
+					List<Integer> refreshed = checklistTasks();
+					focusedIndex = refreshed.indexOf(current);
+					if (focusedIndex < 0)
+					{
+						refreshed.add(0, current);
+						focusedIndex = 0;
+					}
+					focusedTasks = List.copyOf(refreshed);
+				}
 				extendWithSuggestedTasks();
 				int target = catalogue.threshold(state.rewardGoal());
 				boolean verified = !goal.advanced() || planner.hasLiveTarget(goal, live);
