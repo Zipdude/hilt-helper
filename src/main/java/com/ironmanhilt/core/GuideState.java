@@ -29,9 +29,11 @@ import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -128,6 +130,49 @@ public final class GuideState
 	{
 		return preference("deferFullRaids", RouteStyle.RAID_LIGHT.key.equals(ReadinessEngine.str(data, "masterRouteStyle", "")) ||
 			RouteStyle.RAID_LIGHT.key.equals(ReadinessEngine.str(data, "grandmasterRouteStyle", "")));
+	}
+
+	public boolean taskListLocked()
+	{
+		return preference("taskListLocked", false);
+	}
+
+	public void taskListLocked(boolean locked)
+	{
+		data.addProperty("taskListLocked", locked);
+	}
+
+	public LinkedHashSet<Integer> taskOrder()
+	{
+		return ids("taskOrder");
+	}
+
+	public boolean hasCustomTaskOrder()
+	{
+		JsonElement order = data.get("taskOrder");
+		return order != null && order.isJsonArray() && order.getAsJsonArray().size() > 0;
+	}
+
+	public void moveChecklistTask(int task, int neighbor, boolean after, List<Integer> defaultOrder)
+	{
+		if (taskListLocked() || task == neighbor)
+		{
+			return;
+		}
+		Set<Integer> current = taskOrder();
+		current.addAll(defaultOrder);
+		List<Integer> order = new ArrayList<>(current);
+		if (!order.remove(Integer.valueOf(task)) || !order.contains(neighbor))
+		{
+			return;
+		}
+		order.add(order.indexOf(neighbor) + (after ? 1 : 0), task);
+		ids("taskOrder", order);
+	}
+
+	public void resetTaskOrder()
+	{
+		ids("taskOrder", List.of());
 	}
 
 	private boolean preference(String key, boolean fallback)
@@ -262,7 +307,7 @@ public final class GuideState
 		}
 		integer(o.get("baseTotal"), 0, 100000);
 		for (String k : new String[] {"baseIDs", "newIDs", "syncIDs", "syncObservedIDs", "syncOverlapIDs",
-										"syncAnchorIDs", "skipTaskIDs"})
+										"syncAnchorIDs", "skipTaskIDs", "taskOrder"})
 		{
 			JsonElement v = o.get(k);
 			if (v == null || v.isJsonNull())
@@ -345,6 +390,11 @@ public final class GuideState
 		if (o.has("wild") && (!o.get("wild").isJsonPrimitive() || !o.getAsJsonPrimitive("wild").isBoolean()))
 		{
 			throw new IllegalArgumentException("Invalid Wilderness preference");
+		}
+		if (o.has("taskListLocked") &&
+			(!o.get("taskListLocked").isJsonPrimitive() || !o.getAsJsonPrimitive("taskListLocked").isBoolean()))
+		{
+			throw new IllegalArgumentException("Invalid task list lock preference");
 		}
 		for (String key : new String[] {"rewardGoal", "guideGoal"})
 		{

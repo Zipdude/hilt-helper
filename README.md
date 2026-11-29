@@ -12,18 +12,39 @@ Hilt Helper plans Old School RuneScape Combat Achievements from **Easy to Grandm
 
 The full route and reward claims require membership. [Plugin Hub listing](https://runelite.net/plugin-hub/show/ironman-hilt-guide)
 
+[![The Hard milestone, current progress, Next up, and Preparation](/docs/screenshots/next-up-and-preparation.png)](/docs/screenshots/next-up-and-preparation.png)
+
 ## Browse the checklist
 
-Your suggested tasks come first, in the order the planner recommends for your current milestone. The full checklist covers **655 achievements** with encounter portraits. Search, use **Hide completed**, or open **Filters** to narrow the list by activity, tier, type, or status.
+By default, suggested tasks come first in the order the planner recommends for your current milestone. The full checklist covers **655 achievements** with encounter portraits. Search, use **Hide completed**, or open **Filters** to narrow the list by activity, tier, type, or status.
 
-[![Recommended checklist starting with Scurrius and followed by Wintertodt and Tempoross](/docs/screenshots/task-checklist.png)](/docs/screenshots/task-checklist.png)
+<details>
+<summary>Show checklist filters</summary>
+
 [![Checklist search and filters for activity, tier, achievement type, and task status](/docs/screenshots/checklist-filters.png)](/docs/screenshots/checklist-filters.png)
+
+</details>
+
+## Reorder your tasks
+
+Open **Checklist → Task list** and uncheck **Lock list**. Drag any visible card to a new spot, such as grouping tasks for the same boss. The card follows your pointer and the line shows where it will land. With the keyboard, select a card and press **Alt+Up** or **Alt+Down**.
+
+Moves made while using search or filters carry over to the full list. **Next up**, **Next task**, and **Upcoming tasks** follow your order for tasks eligible at your current milestone. The planner still checks preparation, world, and party requirements.
+
+Your character keeps its order across sessions and tiers, and progress backups include it. Check **Lock list** to prevent changes. To restore the suggested sequence, unlock the list and select **Reset order**.
+
+<a href="/docs/screenshots/task-checklist.png"><img src="/docs/screenshots/task-checklist.png" width="196" alt="Task list with Lock list, Drag to reorder, and the Scurrius task cards"></a>
 
 ## Open a task
 
 Check **Requirements & kit** before an attempt and **Walkthrough & sources** for the task rule and tips. **Show task on screen** pins the objective while you play. Verified completions advance the route and clear the completed task note.
 
+<details>
+<summary>Show a task walkthrough</summary>
+
 [![Scurrius Novice task with requirements, walkthrough, and upcoming tasks](/docs/screenshots/task-details.png)](/docs/screenshots/task-details.png)
+
+</details>
 
 ## Prepare for your tier
 
@@ -47,7 +68,9 @@ To check a reward in RuneScape, open **Character Summary**, select **Combat Task
 
 Hilt Helper supports mains, Ironman, Hardcore, Ultimate, and Group Ironman account types. In **Account & backups → Route preferences**, choose solo-only suggestions, defer full raids, or opt in to Wilderness activities.
 
-Confirm your party size from the relevant task card when everyone is ready. Use **Task options** to defer a task or follow an activity, and **Skipped tasks & activities** to restore deferred choices.
+Confirm your party size from the relevant task card when everyone is ready. Use **Task options** to skip a task, and **Skipped tasks & activities** to restore deferred choices.
+
+[![Account & backups with progress backups, route preferences, and Help](/docs/screenshots/account-and-backups.png)](/docs/screenshots/account-and-backups.png)
 
 ## Manage progress and get help
 

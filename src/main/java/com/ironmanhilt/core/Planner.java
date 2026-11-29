@@ -316,9 +316,14 @@ public final class Planner
 		return planRoute(state, live).entries;
 	}
 
-	/** Start with the exact suggested route, then show the remaining options for each milestone. */
+	/** Start with the saved order or the suggested route, then show the remaining milestone options. */
 	public List<Integer> checklistOrder(Route route, GuideState state, Set<Integer> completed)
 	{
+		Set<Integer> result = state.knownIds("taskOrder", catalogue.tasks.keySet());
+		if (result.size() == catalogue.tasks.size())
+		{
+			return List.copyOf(result);
+		}
 		RewardGoal goal = state.rewardGoal();
 		Map<Integer, Integer> stage = new LinkedHashMap<>();
 		Map<Integer, GuideCatalog.RouteOrder> research = new LinkedHashMap<>();
@@ -335,7 +340,6 @@ public final class Planner
 			});
 		}
 		Set<Integer> eligible = new HashSet<>(route.taskPool);
-		Set<Integer> result = new LinkedHashSet<>();
 		route.entries.forEach(visit -> result.addAll(visit.ids));
 		List<Integer> remaining = new ArrayList<>(catalogue.tasks.keySet());
 		remaining.removeAll(result);

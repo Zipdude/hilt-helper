@@ -47,19 +47,29 @@ import java.awt.Container;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.Window;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.StringSelection;
+import java.awt.datatransfer.Transferable;
+import java.awt.dnd.DragSource;
+import java.awt.dnd.DragSourceDragEvent;
+import java.awt.dnd.DragSourceMotionListener;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
+import java.awt.image.BufferedImage;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -77,6 +87,7 @@ import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
+import javax.swing.DropMode;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -85,10 +96,12 @@ import javax.swing.JComboBox;
 import javax.swing.ImageIcon;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
+import javax.swing.JRootPane;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -98,6 +111,7 @@ import javax.swing.KeyStroke;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.TransferHandler;
 import javax.swing.border.Border;
 import javax.swing.border.EmptyBorder;
 import javax.swing.event.DocumentEvent;
@@ -122,6 +136,15 @@ public final class GuidePanel extends PluginPanel
 		void undoImport();
 		void clearCorrections();
 		default void skipTask(int id, boolean skip)
+		{
+		}
+		default void moveChecklistTask(int task, int neighbor, boolean after, List<Integer> defaultOrder)
+		{
+		}
+		default void lockTaskList(boolean locked)
+		{
+		}
+		default void resetTaskOrder()
 		{
 		}
 		default void follow(String activity)
@@ -192,6 +215,7 @@ public final class GuidePanel extends PluginPanel
 	private static final int COMPACT_LIST_HEIGHT = 263;
 	private static final int TASK_CARD_TEXT_WIDTH = 148;
 	private static final int CHECKLIST_TEXT_WIDTH = 140;
+	private static final int DRAG_CARD_GAP = 8;
 	private static final String REWARD_NAVIGATION = "In RuneScape, open Character Summary. Click Combat Tasks Completed, then Rewards.";
 	private static final Set<String> USE_MONSTER_LABEL = Set.of("slayer", "taverley", "shamans");
 	private static final int UPCOMING_TASKS = 4;
@@ -209,6 +233,9 @@ public final class GuidePanel extends PluginPanel
 	private ScrollAnchor returnAnchor;
 	private ScrollAnchor taskReturnAnchor, settingsReturnAnchor;
 	private TaskListArea checklistArea, blockedArea;
+	private JList<Integer> draggingList;
+	private DragCard floatingDragCard;
+	private Runnable deferredDragRender;
 	private ListPosition checklistPosition = ListPosition.TOP, blockedPosition = ListPosition.TOP;
 	private JTextField searchField;
 	private int searchDot, searchMark;
@@ -349,6 +376,17 @@ public final class GuidePanel extends PluginPanel
 			deferredRender = () -> render(state, live, status, message, available);
 			return;
 		}
+		if (draggingList != null)
+		{
+			// Keep the native drop target in place during a same-session live refresh.
+			if (available && live != null && live.accountKey.equals(shownAccount) && live.session.equals(shownSession))
+			{
+				deferredDragRender = () -> render(state, live, status, message, available);
+				return;
+			}
+			clearChecklistDrag();
+			deferredDragRender = null;
+		}
 		RewardGoal goal = state.contentGoal();
 		HesporiPatch.Status patch = HesporiPatch.status(state, live == null ? Instant.now() : live.at);
 		boolean evidenceChanged = live == null ? shownLive != null :
@@ -445,16 +483,9 @@ public final class GuidePanel extends PluginPanel
 			if (available && !focusedTasks.isEmpty())
 			{
 				int current = focusedTasks.get(focusedIndex);
-				if (shownState.automatic() && returnOrigin == TaskOrigin.CHECKLIST)
+				if (customTaskNavigation() || shownState.automatic() && returnOrigin == TaskOrigin.CHECKLIST)
 				{
-					List<Integer> refreshed = checklistTasks();
-					focusedIndex = refreshed.indexOf(current);
-					if (focusedIndex < 0)
-					{
-						refreshed.add(0, current);
-						focusedIndex = 0;
-					}
-					focusedTasks = List.copyOf(refreshed);
+					setFocusedTasks(current, customTaskNavigation() ? plannedTasks("") : checklistTasks());
 				}
 				extendWithSuggestedTasks();
 				int target = catalogue.threshold(state.rewardGoal());
@@ -482,7 +513,7 @@ public final class GuidePanel extends PluginPanel
 		if (available && !settingsOpen && !focusedTasks.isEmpty())
 		{
 			int next = nextTaskIndex(focusedIndex + 1);
-			if (shownState.automatic() && returnOrigin == TaskOrigin.PRIMARY)
+			if (shownState.automatic() && (returnOrigin == TaskOrigin.PRIMARY || customTaskNavigation()))
 			{
 				List<Integer> followUps = suggestedFollowUps();
 				next = followUps.isEmpty() ? focusedTasks.size() : focusedTasks.indexOf(followUps.get(0));
@@ -2422,11 +2453,42 @@ public final class GuidePanel extends PluginPanel
 			if (taskListExpanded)
 			{
 				results.add(gap(4));
+				if (shownState.automatic())
+				{
+					results.add(checklistOrderControls());
+					results.add(gap(4));
+				}
 				results.add(taskList(ids, TaskOrigin.CHECKLIST));
 			}
 		}
 		add(gap(4));
 		add(results);
+	}
+
+	private JPanel checklistOrderControls()
+	{
+		boolean locked = shownState.taskListLocked();
+		JPanel controls = new JPanel(new GridLayout(1, 2, 4, 0));
+		controls.setOpaque(false);
+		JCheckBox lock = checkbox("Lock list", locked);
+		lock.setName("checklist-lock");
+		lock.setToolTipText("Keep this character’s task order and prevent changes to it.");
+		Runnable toggle = savedAction(() -> actions.lockTaskList(lock.isSelected()));
+		lock.addActionListener(event -> toggle.run());
+		controls.add(lock);
+		if (shownState.hasCustomTaskOrder())
+		{
+			JButton reset = button("Reset order", savedAction(actions::resetTaskOrder));
+			reset.setName("checklist-reset-order");
+			reset.setEnabled(!locked);
+			reset.setToolTipText(locked ? "Unlock the list to restore suggested order." : "Restore suggested order.");
+			controls.add(reset);
+		}
+		else if (!locked)
+		{
+			controls.add(text("Drag to reorder", MUTED, 11, false));
+		}
+		return controls;
 	}
 
 	private JPanel taskList(List<Integer> ids, TaskOrigin origin)
@@ -2444,6 +2506,10 @@ public final class GuidePanel extends PluginPanel
 		if (!blocked)
 		{
 			list.setToolTipText("");
+			if (shownState.automatic() && !shownState.taskListLocked())
+			{
+				enableChecklistReordering(list, ids);
+			}
 		}
 		list.addFocusListener(new FocusAdapter()
 		{
@@ -2504,6 +2570,255 @@ public final class GuidePanel extends PluginPanel
 			checklistArea = section;
 		}
 		return section;
+	}
+
+	private void enableChecklistReordering(JList<Integer> list, List<Integer> ids)
+	{
+		list.setDropMode(DropMode.INSERT);
+		list.setDragEnabled(!GraphicsEnvironment.isHeadless());
+		list.setTransferHandler(new TransferHandler()
+		{
+			private int source = -1;
+			private MouseEvent dragStart;
+
+			@Override public int getSourceActions(JComponent component)
+			{
+				return MOVE;
+			}
+
+			@Override public void exportAsDrag(JComponent component, InputEvent event, int action)
+			{
+				if (!(event instanceof MouseEvent) || !canReorderChecklist(list))
+				{
+					return;
+				}
+				dragStart = (MouseEvent)event;
+				try
+				{
+					super.exportAsDrag(component, event, action);
+				}
+				finally
+				{
+					dragStart = null;
+				}
+			}
+
+			@Override protected Transferable createTransferable(JComponent component)
+			{
+				source = list.getSelectedIndex();
+				if (source < 0 || (dragStart != null && taskAt(list, dragStart.getPoint()) != source))
+				{
+					return null;
+				}
+				draggingList = list;
+				if (dragStart != null)
+				{
+					showChecklistDragCard(list, source, dragStart);
+				}
+				return new StringSelection(ids.get(source).toString());
+			}
+
+			@Override public boolean canImport(TransferSupport drop)
+			{
+				return draggingList == list && drop.isDrop() && drop.getComponent() == list &&
+					(drop.getSourceDropActions() & MOVE) != 0 && drop.isDataFlavorSupported(DataFlavor.stringFlavor) &&
+					canReorderChecklist(list);
+			}
+
+			@Override public boolean importData(TransferSupport drop)
+			{
+				return canImport(drop) && moveChecklistTask(list, ids, source,
+					((JList.DropLocation)drop.getDropLocation()).getIndex());
+			}
+
+			@Override protected void exportDone(JComponent component, Transferable data, int action)
+			{
+				source = -1;
+				if (draggingList == list)
+				{
+					clearChecklistDrag();
+					Runnable latest = deferredDragRender;
+					deferredDragRender = null;
+					if (latest != null)
+					{
+						latest.run();
+					}
+				}
+			}
+		});
+		list.getAccessibleContext().setAccessibleDescription("Drag a task or use Alt+Up or Alt+Down to reorder it.");
+		bindChecklistMove(list, ids, "alt UP", -1);
+		bindChecklistMove(list, ids, "alt DOWN", 2);
+	}
+
+	private void showChecklistDragCard(JList<Integer> list, int index, MouseEvent start)
+	{
+		JRootPane root = SwingUtilities.getRootPane(list);
+		if (root == null)
+		{
+			return;
+		}
+		JLayeredPane layer = root.getLayeredPane();
+		Rectangle row = list.getCellBounds(index, index);
+		BufferedImage image = checklistDragImage(list, row);
+		Point offset = new Point(row.x - start.getX(), row.y - start.getY());
+		int left = SwingUtilities.convertPoint(list, row.getLocation(), layer).x;
+		int beside = row.width + DRAG_CARD_GAP;
+		// Leave the insertion line clear. A sidebar-only window puts the card above the pointer.
+		if (left >= beside)
+		{
+			offset.translate(-beside, 0);
+		}
+		else if (layer.getWidth() - left - row.width >= beside)
+		{
+			offset.translate(beside, 0);
+		}
+		else
+		{
+			offset.translate(0, -row.height - DRAG_CARD_GAP);
+		}
+		if (DragSource.isDragImageSupported())
+		{
+			setNativeDragImage(list.getTransferHandler(), image, offset);
+		}
+		else
+		{
+			floatingDragCard = new DragCard(list, layer, image, offset);
+			floatingDragCard.follow(start.getLocationOnScreen());
+		}
+	}
+
+	private static BufferedImage checklistDragImage(JList<Integer> list, Rectangle row)
+	{
+		BufferedImage image = new BufferedImage(row.width, row.height, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D graphics = image.createGraphics();
+		try
+		{
+			graphics.translate(-row.x, -row.y);
+			graphics.setClip(row);
+			list.printAll(graphics);
+			graphics.setColor(ACCENT);
+			graphics.drawRect(row.x, row.y, row.width - 1, row.height - 1);
+		}
+		finally
+		{
+			graphics.dispose();
+		}
+		return image;
+	}
+
+	private static void setNativeDragImage(TransferHandler transfer, BufferedImage card, Point offset)
+	{
+		// Include the pointer in the bitmap so the native drag anchor is inside its bounds.
+		Rectangle bounds = new Rectangle(offset.x, offset.y, card.getWidth(), card.getHeight());
+		bounds.add(new Rectangle(0, 0, 1, 1));
+		BufferedImage preview = new BufferedImage(bounds.width, bounds.height, BufferedImage.TYPE_INT_ARGB);
+		Graphics2D graphics = preview.createGraphics();
+		try
+		{
+			graphics.drawImage(card, offset.x - bounds.x, offset.y - bounds.y, null);
+		}
+		finally
+		{
+			graphics.dispose();
+		}
+		transfer.setDragImage(preview);
+		transfer.setDragImageOffset(new Point(-bounds.x, -bounds.y));
+	}
+
+	private void clearChecklistDrag()
+	{
+		if (draggingList != null)
+		{
+			draggingList.getTransferHandler().setDragImage(null);
+			draggingList = null;
+		}
+		if (floatingDragCard != null)
+		{
+			floatingDragCard.hidePreview();
+			floatingDragCard = null;
+		}
+	}
+
+	private static final class DragCard extends JLabel implements DragSourceMotionListener
+	{
+		private final JList<Integer> source;
+		private final JLayeredPane layer;
+		private final Point offset;
+
+		DragCard(JList<Integer> source, JLayeredPane layer, BufferedImage image, Point offset)
+		{
+			super(new ImageIcon(image));
+			this.source = source;
+			this.layer = layer;
+			this.offset = offset;
+			setOpaque(true);
+			setSize(image.getWidth(), image.getHeight());
+			layer.add(this, JLayeredPane.DRAG_LAYER);
+			DragSource.getDefaultDragSource().addDragSourceMotionListener(this);
+		}
+
+		@Override public boolean contains(int x, int y)
+		{
+			return false;
+		}
+
+		@Override public void dragMouseMoved(DragSourceDragEvent event)
+		{
+			if (event.getDragSourceContext().getComponent() == source)
+			{
+				follow(event.getLocation());
+			}
+		}
+
+		void follow(Point pointer)
+		{
+			if (pointer != null && layer.isShowing())
+			{
+				SwingUtilities.convertPointFromScreen(pointer, layer);
+				setLocation(pointer.x + offset.x, pointer.y + offset.y);
+			}
+		}
+
+		void hidePreview()
+		{
+			DragSource.getDefaultDragSource().removeDragSourceMotionListener(this);
+			layer.remove(this);
+			layer.repaint(getBounds());
+		}
+	}
+
+	private void bindChecklistMove(JList<Integer> list, List<Integer> ids, String key, int dropOffset)
+	{
+		list.getInputMap().put(KeyStroke.getKeyStroke(key), key);
+		list.getActionMap().put(key, new AbstractAction()
+		{
+			@Override public void actionPerformed(ActionEvent event)
+			{
+				int source = list.getSelectedIndex();
+				moveChecklistTask(list, ids, source, source + dropOffset);
+			}
+		});
+	}
+
+	private boolean canReorderChecklist(JList<Integer> list)
+	{
+		return active && available && !closed && !shownState.taskListLocked() &&
+			checklistArea != null && list == checklistArea.list;
+	}
+
+	private boolean moveChecklistTask(JList<Integer> list, List<Integer> ids, int source, int drop)
+	{
+		if (!canReorderChecklist(list) || source < 0 || drop < 0 || drop > ids.size() ||
+			drop == source || drop == source + 1)
+		{
+			return false;
+		}
+		boolean after = drop == ids.size();
+		int neighbor = ids.get(after ? drop - 1 : drop);
+		list.setSelectedIndex(source);
+		actions.moveChecklistTask(ids.get(source), neighbor, after, orderedChecklist);
+		return true;
 	}
 
 	private static int taskAt(JList<Integer> list, Point point)
@@ -2825,8 +3140,14 @@ public final class GuidePanel extends PluginPanel
 			box.add(text(ReadinessEngine.str(catalogue.activity(key), "groupOption", ""), MUTED, 11, false));
 		}
 		addRequirements(box, activityRequirements(key, state, shownLive));
-		box.add(button(key.equals(pinned) ? "Stop following activity" : "Follow this activity",
-			savedAction(() -> actions.follow(key.equals(pinned) ? "" : key))));
+		JButton follow = button(key.equals(pinned) ? "Stop following activity" : "Follow this activity",
+			savedAction(() -> actions.follow(key.equals(pinned) ? "" : key)));
+		if (customTaskNavigation() && !key.equals(pinned))
+		{
+			follow.setEnabled(false);
+			follow.setToolTipText("Reset order to use an activity preference in the suggested route.");
+		}
+		box.add(follow);
 		boolean skipped = state.skipped(key);
 		box.add(button(skipped ? "Restore activity" : "Skip this activity",
 			savedAction(() -> actions.skip(key, !skipped))));
@@ -2841,18 +3162,39 @@ public final class GuidePanel extends PluginPanel
 
 	private void openTask(int id, List<Integer> ids, TaskOrigin origin)
 	{
-		int index = ids.indexOf(id);
-		if (index < 0)
+		if (!ids.contains(id))
 		{
 			return;
 		}
-		focusedTasks = List.copyOf(ids);
-		extendWithSuggestedTasks();
 		returnOrigin = origin;
+		setFocusedTasks(id, customTaskNavigation() ? plannedTasks("") : ids);
+		extendWithSuggestedTasks();
 		taskReturnAnchor = captureAnchor(getScrollPane().getViewport().getViewPosition().y);
-		selectFocusedTask(index);
+		selectFocusedTask(focusedIndex);
 		focusTarget = "back-from-task";
 		redraw();
+	}
+
+	private boolean customTaskNavigation()
+	{
+		return shownState.automatic() && shownState.hasCustomTaskOrder();
+	}
+
+	private void setFocusedTasks(int current, List<Integer> sequence)
+	{
+		focusedIndex = sequence.indexOf(current);
+		if (focusedIndex < 0)
+		{
+			List<Integer> withCurrent = new ArrayList<>(sequence.size() + 1);
+			withCurrent.add(current);
+			withCurrent.addAll(sequence);
+			focusedTasks = List.copyOf(withCurrent);
+			focusedIndex = 0;
+		}
+		else
+		{
+			focusedTasks = List.copyOf(sequence);
+		}
 	}
 
 	private void extendWithSuggestedTasks()
@@ -3853,6 +4195,8 @@ public final class GuidePanel extends PluginPanel
 			box.add(text("The route advances when the game verifies a milestone. " + REWARD_NAVIGATION, TEXT, 12, false));
 			box.add(text("Checklist starts in route order. Use Hide completed or Filters to narrow it. Use Route preferences to choose activities.",
 				TEXT, 12, false));
+			box.add(text("Drag Checklist cards to set what comes next. Lock list keeps the order. Unlock and select Reset order to restore suggestions.",
+				TEXT, 12, false));
 			box.add(link("Full player guide", README_URL));
 		}
 		box.add(link("Report a Bug", BUG_REPORT_URL));
@@ -3993,6 +4337,12 @@ public final class GuidePanel extends PluginPanel
 	@Override public void onDeactivate()
 	{
 		active = false;
+		if (deferredDragRender != null)
+		{
+			deferredRender = deferredDragRender;
+		}
+		deferredDragRender = null;
+		clearChecklistDrag();
 	}
 	@Override public void onActivate()
 	{
@@ -4012,6 +4362,8 @@ public final class GuidePanel extends PluginPanel
 	{
 		closed = true;
 		deferredRender = null;
+		deferredDragRender = null;
+		clearChecklistDrag();
 		shownSession = "";
 		shownAccount = "";
 		preview = null;

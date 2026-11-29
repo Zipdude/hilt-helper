@@ -309,28 +309,48 @@ final class ElitePlanner
 			addVisits(candidates, trip, guide, future, ids.size(), true, false, bankItems, counters, milestoneOrder);
 		}
 		unchecked.removeAll(missing);
+		Set<Integer> taskOrder = automatic ? state.knownIds("taskOrder", catalogue.tasks.keySet()) : Set.of();
+		boolean customOrder = !taskOrder.isEmpty();
+		Map<Integer, Visit> visitsByTask = new LinkedHashMap<>();
+		if (customOrder)
+		{
+			candidates.forEach(visit -> visit.ids.forEach(id -> visitsByTask.put(id, visit)));
+		}
+		List<List<Integer>> orderedVisits = customOrder ? orderedVisits(taskOrder, visitsByTask) : List.of();
 		List<Planner.Entry> route = new ArrayList<>();
 		Map<String, SupplyUse> suppliesUsed = new HashMap<>();
 		int planned = 0;
 		Set<String> used = new HashSet<>();
 		String pinned = ReadinessEngine.str(state.data, "pinnedActivity", "");
-		while ((finishesAll || planned < gap) && !candidates.isEmpty() && (!automatic || route.size() < 12))
+		while ((finishesAll || planned < gap) && (!automatic || route.size() < 12) &&
+			(customOrder ? route.size() < orderedVisits.size() : !candidates.isEmpty()))
 		{
 			int plannedSoFar = planned;
 			int region = planned == 0 ? live.context.getOrDefault("region", -1) : -1;
-			// Re-evaluate marginal cost after each visit so an already-planned setup only counts once.
-			Visit next = automatic ? automaticVisit(candidates, live, pinned, used, counters, restocking,
-				finishesAll ? 0 : gap - plannedSoFar, region) : candidates.stream().min(Comparator
-				.comparingInt((Visit v) -> priority(v, pinned))
-				.thenComparingInt(v -> goal == RewardGoal.EASY ? easyOrder(v, counters, gap - plannedSoFar, live.mode, region) : 0)
-				.thenComparingDouble(v -> estimatedMinutes(v, used, live.mode, v.ids, counters, goal) /
-					(goal == RewardGoal.MASTER || goal == RewardGoal.EASY ? Math.min(v.points, gap - plannedSoFar) : v.points))
-				.thenComparingInt(v -> v.phase)
-				.thenComparingInt(v -> v.ids.get(0))).orElseThrow();
-			candidates.remove(next);
+			Visit next;
+			List<Integer> visitOrder;
+			if (customOrder)
+			{
+				visitOrder = orderedVisits.get(route.size());
+				next = visitsByTask.get(visitOrder.get(0));
+			}
+			else
+			{
+				// Re-evaluate marginal cost after each visit so an already-planned setup only counts once.
+				next = automatic ? automaticVisit(candidates, live, pinned, used, counters, restocking,
+					finishesAll ? 0 : gap - plannedSoFar, region) : candidates.stream().min(Comparator
+					.comparingInt((Visit v) -> priority(v, pinned))
+					.thenComparingInt(v -> goal == RewardGoal.EASY ? easyOrder(v, counters, gap - plannedSoFar, live.mode, region) : 0)
+					.thenComparingDouble(v -> estimatedMinutes(v, used, live.mode, v.ids, counters, goal) /
+						(goal == RewardGoal.MASTER || goal == RewardGoal.EASY ? Math.min(v.points, gap - plannedSoFar) : v.points))
+					.thenComparingInt(v -> v.phase)
+					.thenComparingInt(v -> v.ids.get(0))).orElseThrow();
+				candidates.remove(next);
+				visitOrder = next.ids;
+			}
 			List<Integer> ids = new ArrayList<>();
 			int points = 0;
-			for (int id : next.ids)
+			for (int id : visitOrder)
 			{
 				if (!finishesAll && planned + points >= gap)
 				{
@@ -349,7 +369,7 @@ final class ElitePlanner
 			}
 			double minutes = automatic ? automaticMinutes(next, ids, used, live.mode, counters, region, restocking) :
 				estimatedMinutes(next, used, live.mode, ids, counters, guide);
-			String reason = automatic ? automaticReason(next, live, region, counters) : "";
+			String reason = automatic ? automaticReason(next, ids, live, region, counters) : "";
 			List<String> supplyChecks = automatic ? visitSupplies(next.activity, ids, state, live, suppliesUsed) : List.of();
 			if (detailedPreparation)
 			{
@@ -370,6 +390,29 @@ final class ElitePlanner
 		}
 		return new Planner.Route(route, pool, teamChecks, blockers, available, prepared, planned,
 			unchecked, partyWaiting, attemptWaiting, finalLedger, deferred, restocking);
+	}
+
+	private static List<List<Integer>> orderedVisits(Set<Integer> taskOrder, Map<Integer, Visit> byTask)
+	{
+		Set<Integer> sequence = new LinkedHashSet<>(taskOrder);
+		sequence.retainAll(byTask.keySet());
+		sequence.addAll(byTask.keySet());
+		List<Integer> eligible = new ArrayList<>(sequence);
+		// The saved order applies within the attempt and preparation queues for this milestone.
+		eligible.sort(Comparator.comparing(id -> byTask.get(id).future));
+		List<List<Integer>> visits = new ArrayList<>();
+		Visit previous = null;
+		for (int id : eligible)
+		{
+			Visit visit = byTask.get(id);
+			if (visit != previous)
+			{
+				visits.add(new ArrayList<>());
+				previous = visit;
+			}
+			visits.get(visits.size() - 1).add(id);
+		}
+		return visits;
 	}
 
 	private List<String> visitSupplies(String activity, List<Integer> ids, GuideState state, LiveSnapshot live,
@@ -716,7 +759,7 @@ final class ElitePlanner
 			counter.get("target").getAsInt() - counters.getOrDefault(counter.get("key").getAsString(), 0) == 1;
 	}
 
-	private String automaticReason(Visit visit, LiveSnapshot live, int region, Map<String, Integer> counters)
+	private String automaticReason(Visit visit, List<Integer> ids, LiveSnapshot live, int region, Map<String, Integer> counters)
 	{
 		if (visit.future)
 		{
@@ -726,11 +769,11 @@ final class ElitePlanner
 		{
 			return "Start with a practice attempt here. Open the walkthrough for the objective’s setup.";
 		}
-		if (live.freeWorld() && visit.ids.stream().anyMatch(i -> i == 120 || i == 121))
+		if (live.freeWorld() && ids.stream().anyMatch(i -> i == 120 || i == 121))
 		{
 			return "Use the free-world Demonic Ruins method. This visit enters the Wilderness.";
 		}
-		if (nearCounter(visit.ids.get(0), counters))
+		if (nearCounter(ids.get(0), counters))
 		{
 			return "Your observed counter is one attempt from this objective.";
 		}
@@ -742,7 +785,7 @@ final class ElitePlanner
 		{
 			return "Your bank has supplies for this visit. Check what to bring.";
 		}
-		return visit.ids.size() > 1 ? "These objectives can share a visit with your current setup." :
+		return ids.size() > 1 ? "These objectives can share a visit with your current setup." :
 			"This objective fits your current unlocks and supplies.";
 	}
 

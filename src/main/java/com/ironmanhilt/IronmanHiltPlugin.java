@@ -47,6 +47,7 @@ import java.io.IOException;
 import java.io.Reader;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Consumer;
 import javax.inject.Inject;
@@ -776,6 +777,31 @@ public final class IronmanHiltPlugin extends Plugin implements GuidePanel.Action
 			}
 		});
 	}
+
+	@Override public void moveChecklistTask(int task, int neighbor, boolean after, List<Integer> defaultOrder)
+	{
+		if (catalogue.tasks.containsKey(task) && catalogue.tasks.containsKey(neighbor))
+		{
+			mutate(s -> s.moveChecklistTask(task, neighbor, after, defaultOrder));
+		}
+	}
+
+	@Override public void lockTaskList(boolean locked)
+	{
+		mutate(s -> s.taskListLocked(locked));
+	}
+
+	@Override public void resetTaskOrder()
+	{
+		mutate(s ->
+		{
+			if (!s.taskListLocked())
+			{
+				s.resetTaskOrder();
+			}
+		});
+	}
+
 	@Override public void follow(String activity)
 	{
 		mutate(s ->
